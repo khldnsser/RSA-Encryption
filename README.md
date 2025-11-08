@@ -74,12 +74,12 @@ python3 -c "import tkinter; print('tkinter is available!')"
 
 2. **Run the application:**
    ```bash
-   python3 rsa_demo.py
+   python rsa_demo.py
    ```
 
    Or if `python` points to Python 3:
    ```bash
-   python rsa_demo.py
+   python3 rsa_demo.py
    ```
 
 3. **The GUI window should open** displaying the RSA demonstration interface.
