@@ -328,6 +328,24 @@ class RSADatabase:
         finally:
             self.close()
     
+    def authenticate_user(self, username: str, password: str) -> Optional[Dict]:
+        """
+        Authenticate a user with username and password
+        
+        Args:
+            username: User's email address
+            password: User's password
+        
+        Returns:
+            User data dictionary if authentication successful, None otherwise
+        """
+        user = self.get_user(username)
+        
+        if user and user["password"] == password:
+            return user
+        else:
+            return None
+    
     def list_all_users(self) -> List[Dict]:
         """
         List all users in the database (without private keys)
