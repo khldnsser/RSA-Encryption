@@ -13,9 +13,6 @@ from RSA import rsa_encrypt_bytes, rsa_decrypt_bytes
 # Backend API URL
 API_URL = "http://localhost:5001/api"
 
-# Create a session object to maintain cookies across requests
-session = requests.Session()
-
 class LoginWindow:
     def __init__(self, root, on_login_success):
         self.root = root
@@ -23,6 +20,9 @@ class LoginWindow:
         self.root.title("RSA Application - Login")
         self.root.geometry("500x600")
         self.root.configure(bg='#2c3e50')
+        
+        # Create instance-specific session
+        self.session = requests.Session()
         
         self.setup_ui()
         
@@ -234,14 +234,14 @@ class LoginWindow:
             return
         
         try:
-            response = session.post(
+            response = self.session.post(
                 f"{API_URL}/login",
                 json={"username": username, "password": password}
             )
             
             if response.status_code == 200:
                 data = response.json()
-                self.on_login_success(username, data.get('full_name', ''))
+                self.on_login_success(username, data.get('full_name', ''), self.session)
             else:
                 error = response.json().get('error', 'Login failed')
                 self.login_status.config(text=error, fg='black')
@@ -263,7 +263,7 @@ class LoginWindow:
             return
         
         try:
-            response = session.post(
+            response = self.session.post(
                 f"{API_URL}/signup",
                 json={
                     "username": username,
@@ -300,10 +300,11 @@ class LoginWindow:
 
 
 class RSADemoApp:
-    def __init__(self, root, username, full_name):
+    def __init__(self, root, username, full_name, session):
         self.root = root
         self.username = username
         self.full_name = full_name
+        self.session = session  # Store instance session
         self.root.title(f"RSA Cryptography - {full_name}")
         self.root.geometry("1400x900")
         self.root.configure(bg='#f0f0f0')
@@ -402,7 +403,7 @@ class RSADemoApp:
         bit_combo = ttk.Combobox(
             bit_frame,
             textvariable=self.bit_var,
-            values=["256", "512", "1024"],
+            values=["256", "512", "1024", "2048"],
             state='readonly',
             width=10
         )
@@ -873,7 +874,7 @@ class RSADemoApp:
     def load_existing_keys(self):
         """Load user's existing keys from backend if they exist"""
         try:
-            response = session.get(f"{API_URL}/my-keys")
+            response = self.session.get(f"{API_URL}/my-keys")
             if response.status_code == 200:
                 data = response.json()
                 pub = data['public_key']
@@ -896,7 +897,7 @@ class RSADemoApp:
         def generate():
             try:
                 bits = int(self.bit_var.get())
-                response = session.post(
+                response = self.session.post(
                     f"{API_URL}/generate-keys",
                     json={"bits": bits}
                 )
@@ -1080,7 +1081,7 @@ KEY SIZE: {self.key_details['bits']} bits
     def show_public_keys_hub(self):
         """Show all users' public keys"""
         try:
-            response = session.get(f"{API_URL}/public-keys")
+            response = self.session.get(f"{API_URL}/public-keys")
             if response.status_code != 200:
                 messagebox.showerror("Error", "Failed to fetch public keys")
                 return
@@ -1142,44 +1143,89 @@ KEY SIZE: {self.key_details['bits']} bits
                     user_frame.pack(fill=tk.X, padx=10, pady=5)
                     
                     pub_key = user_data['public_key']
-                    key_text = f"e = {pub_key['e']}\nn = {pub_key['n']}"
                     
-                    key_display = tk.Text(
-                        user_frame,
-                        height=3,
+                    # Public e
+                    e_frame = tk.Frame(user_frame, bg='white')
+                    e_frame.pack(fill=tk.X, pady=(0, 3))
+                    
+                    tk.Label(
+                        e_frame,
+                        text="e =",
+                        font=('Courier', 9),
+                        bg='white',
+                        width=4
+                    ).pack(side=tk.LEFT)
+                    
+                    e_entry = tk.Entry(
+                        e_frame,
                         font=('Courier', 9),
                         bg='#f8f9fa',
                         fg='#27ae60',
-                        wrap=tk.WORD,
                         relief=tk.SOLID,
                         bd=1
                     )
-                    key_display.insert(1.0, key_text)
-                    key_display.config(state=tk.DISABLED)
-                    key_display.pack(fill=tk.X)
+                    e_entry.insert(0, str(pub_key['e']))
+                    e_entry.config(state='readonly')
+                    e_entry.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 5))
                     
-                    # Copy button
-                    copy_btn = tk.Button(
-                        user_frame,
-                        text="📋 Copy Public Key",
+                    tk.Button(
+                        e_frame,
+                        text="📋",
                         font=('Arial', 9),
                         bg='#27ae60',
                         fg='black',
-                        relief=tk.RAISED,
-                        padx=10,
-                        pady=3,
-                        command=lambda e=pub_key['e'], n=pub_key['n']: self.copy_user_public_key(e, n),
+                        relief=tk.FLAT,
+                        padx=5,
+                        pady=0,
+                        command=lambda e=pub_key['e']: self.copy_value(e, "Public exponent 'e'"),
                         cursor='hand2'
+                    ).pack(side=tk.RIGHT)
+                    
+                    # Public n
+                    n_frame = tk.Frame(user_frame, bg='white')
+                    n_frame.pack(fill=tk.X, pady=(0, 5))
+                    
+                    tk.Label(
+                        n_frame,
+                        text="n =",
+                        font=('Courier', 9),
+                        bg='white',
+                        width=4
+                    ).pack(side=tk.LEFT)
+                    
+                    n_entry = tk.Entry(
+                        n_frame,
+                        font=('Courier', 9),
+                        bg='#f8f9fa',
+                        fg='#27ae60',
+                        relief=tk.SOLID,
+                        bd=1
                     )
-                    copy_btn.pack(pady=(5, 0))
+                    n_entry.insert(0, str(pub_key['n']))
+                    n_entry.config(state='readonly')
+                    n_entry.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 5))
+                    
+                    tk.Button(
+                        n_frame,
+                        text="📋",
+                        font=('Arial', 9),
+                        bg='#27ae60',
+                        fg='black',
+                        relief=tk.FLAT,
+                        padx=5,
+                        pady=0,
+                        command=lambda n=pub_key['n']: self.copy_value(n, "Modulus 'n'"),
+                        cursor='hand2'
+                    ).pack(side=tk.RIGHT)
                     
         except Exception as e:
             messagebox.showerror("Error", f"Failed to load public keys:\n{str(e)}")
     
-    def copy_user_public_key(self, e, n):
+    def copy_value(self, value, label):
+        """Generic method to copy a value to clipboard"""
         self.root.clipboard_clear()
-        self.root.clipboard_append(f"{e},{n}")
-        messagebox.showinfo("Copied", "Public key copied to clipboard!\nFormat: e,n")
+        self.root.clipboard_append(str(value))
+        messagebox.showinfo("Copied", f"{label} copied to clipboard!")
     
     def encrypt_message(self):
         plaintext = self.plaintext_entry.get(1.0, tk.END).strip()
@@ -1293,38 +1339,38 @@ KEY SIZE: {self.key_details['bits']} bits
         """Logout user and return to login screen"""
         try:
             # Call backend logout endpoint
-            session.post(f"{API_URL}/logout")
+            self.session.post(f"{API_URL}/logout")
         except:
             pass  # Ignore errors, just clear local session
         
         # Clear session cookies
-        session.cookies.clear()
+        self.session.cookies.clear()
         
         # Destroy current window and show login screen
         self.root.destroy()
         root = tk.Tk()
-        login_app = LoginWindow(root, lambda username, full_name: self.on_login_success_handler(root, username, full_name))
+        login_app = LoginWindow(root, lambda username, full_name, sess: RSADemoApp(tk.Toplevel() if root.winfo_exists() else tk.Tk(), username, full_name, sess))
         root.mainloop()
     
     @staticmethod
-    def on_login_success_handler(root, username, full_name):
+    def on_login_success_handler(root, username, full_name, session):
         """Handle successful login after logout"""
         for widget in root.winfo_children():
             widget.destroy()
-        app = RSADemoApp(root, username, full_name)
+        app = RSADemoApp(root, username, full_name, session)
 
 
 
 def main():
     root = tk.Tk()
     
-    def on_login_success(username, full_name):
+    def on_login_success(username, full_name, session):
         # Destroy login window
         for widget in root.winfo_children():
             widget.destroy()
         
         # Create main app
-        app = RSADemoApp(root, username, full_name)
+        app = RSADemoApp(root, username, full_name, session)
     
     # Start with login window
     login_app = LoginWindow(root, on_login_success)

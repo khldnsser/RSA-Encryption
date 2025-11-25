@@ -113,8 +113,8 @@ def generate_keys():
         data = request.get_json()
         bits = data.get('bits', 512)
         
-        if bits not in [256, 512, 1024]:
-            return jsonify({"error": "Invalid key size. Choose 256, 512, or 1024"}), 400
+        if bits not in [256, 512, 1024, 2048]:
+            return jsonify({"error": "Invalid key size. Choose 256, 512, or 1024, 2048"}), 400
         
         # Generate keys
         keys = rsa_generate_keys(bits=bits, e=65537, return_details=True)
