@@ -8,7 +8,7 @@ import tkinter as tk
 from tkinter import ttk, scrolledtext, messagebox, Toplevel
 import threading
 import requests
-from RSA import rsa_encrypt_bytes, rsa_decrypt_bytes
+from RSA import oaep_encrypt_bytes, oaep_decrypt_bytes, oaep_max_msg_len, oaep_encrypt_long, oaep_decrypt_long
 
 # Backend API URL
 API_URL = "http://localhost:5001/api"
@@ -399,14 +399,15 @@ class RSADemoApp:
             bg='white'
         ).pack(side=tk.LEFT, padx=(0, 10))
         
-        self.bit_var = tk.StringVar(value="512")
+        self.bit_var = tk.StringVar(value="1024")
         bit_combo = ttk.Combobox(
             bit_frame,
             textvariable=self.bit_var,
-            values=["256", "512", "1024", "2048"],
+            values=["1024", "2048"],  # OAEP-SHA256
             state='readonly',
             width=10
         )
+
         bit_combo.pack(side=tk.LEFT)
         
         # Generate button
@@ -1232,15 +1233,15 @@ KEY SIZE: {self.key_details['bits']} bits
         if not plaintext:
             messagebox.showwarning("Empty Message", "Please enter a message to encrypt!")
             return
-        
+
         # Get public key from input fields (mandatory)
         custom_e_str = self.custom_e.get().strip()
         custom_n_str = self.custom_n_enc.get().strip()
-        
+
         if not custom_e_str or not custom_n_str:
             messagebox.showwarning("Missing Key", "Please enter both e and n values for the public key!")
             return
-        
+
         try:
             e = int(custom_e_str)
             n = int(custom_n_str)
@@ -1248,47 +1249,49 @@ KEY SIZE: {self.key_details['bits']} bits
         except ValueError:
             messagebox.showerror("Invalid Key", "Key values must be integers!")
             return
-        
+
         try:
-            msg_bytes = plaintext.encode('utf-8')
-            
-            # Check message length
-            max_len = (n.bit_length() + 7) // 8 - 1
-            if len(msg_bytes) >= max_len:
-                messagebox.showerror(
-                    "Message Too Long",
-                    f"Message must be less than {max_len} bytes.\n"
-                    f"Current message: {len(msg_bytes)} bytes"
+            msg_bytes = plaintext.encode("utf-8")
+
+            # OAEP max per-block length: k - 2*hLen - 2
+            max_len = oaep_max_msg_len(n)
+            if len(msg_bytes) > max_len:
+                # Optional: inform the user that chunking will occur
+                messagebox.showinfo(
+                    "Long Message",
+                    f"Message is {len(msg_bytes)} bytes; it will be split into "
+                    f"chunks of at most {max_len} bytes, and each chunk will be "
+                    "encrypted separately with RSA-OAEP."
                 )
-                return
-            
-            # Encrypt
-            ciphertext_bytes = rsa_encrypt_bytes(msg_bytes, pub_key)
+
+            # Encrypt with RSA-OAEP + automatic chunking
+            ciphertext_bytes = oaep_encrypt_long(msg_bytes, pub_key)
             ciphertext_hex = ciphertext_bytes.hex()
-            
+
+
             # Display
             self.ciphertext_display.delete(1.0, tk.END)
             self.ciphertext_display.insert(1.0, ciphertext_hex)
-            
-            messagebox.showinfo("Encryption Complete", "Message encrypted successfully!")
-            
+
+            messagebox.showinfo("Encryption Complete", "Message encrypted successfully (RSA-OAEP)!")
         except Exception as e:
             messagebox.showerror("Encryption Error", f"Failed to encrypt:\n{str(e)}")
+
     
     def decrypt_message(self):
         ciphertext_hex = self.ciphertext_input.get(1.0, tk.END).strip()
         if not ciphertext_hex:
             messagebox.showwarning("No Ciphertext", "Please enter ciphertext to decrypt!")
             return
-        
+
         # Get private key from input fields (mandatory)
         custom_d_str = self.custom_d.get().strip()
         custom_n_str = self.custom_n_dec.get().strip()
-        
+
         if not custom_d_str or not custom_n_str:
             messagebox.showwarning("Missing Key", "Please enter both d and n values for the private key!")
             return
-        
+
         try:
             d = int(custom_d_str)
             n = int(custom_n_str)
@@ -1296,34 +1299,71 @@ KEY SIZE: {self.key_details['bits']} bits
         except ValueError:
             messagebox.showerror("Invalid Key", "Key values must be integers!")
             return
-        
+
+                # 1) Convert from hex separately so we can give a clear error if it's not valid hex
         try:
             ciphertext_bytes = bytes.fromhex(ciphertext_hex)
-            
-            # Decrypt
-            plaintext_bytes = rsa_decrypt_bytes(ciphertext_bytes, priv_key)
-            
+        except ValueError:
+            messagebox.showerror(
+                "Invalid Ciphertext",
+                "Ciphertext must be valid hexadecimal characters (0-9, a-f)."
+            )
+            return
+
+        # 2) Try OAEP decryption
+        try:
+            # If you implemented chunking, use oaep_decrypt_long here:
+            plaintext_bytes = oaep_decrypt_long(ciphertext_bytes, priv_key)
+
+            # Try UTF-8 decode
             try:
-                plaintext = plaintext_bytes.decode('utf-8')
+                plaintext = plaintext_bytes.decode("utf-8")
             except UnicodeDecodeError:
-                # Wrong key used - show garbled output
-                plaintext = f"[Garbled - Wrong Key Used]\nRaw bytes: {plaintext_bytes.hex()}"
-            
-            # Display
+                # Decryption succeeded mathematically but the bytes aren't valid UTF-8
+                plaintext = (
+                    "[Garbled - Wrong Key Used or Invalid OAEP]\n"
+                    f"Raw bytes (hex): {plaintext_bytes.hex()}"
+                )
+
+            # Display in text box
             self.decrypted_display.delete(1.0, tk.END)
             self.decrypted_display.insert(1.0, plaintext)
-            
-            if "[Garbled" in plaintext:
+
+            # Pop-up message
+            if plaintext.startswith("[Garbled"):
                 messagebox.showwarning(
                     "Decryption Complete",
-                    "Decrypted, but result is garbled.\n"
-                    "This likely means the wrong key was used."
+                    "Decryption produced garbled output.\n"
+                    "This likely means the wrong key was used or the ciphertext is invalid."
                 )
             else:
-                messagebox.showinfo("Decryption Complete", "Message decrypted successfully!")
-            
+                messagebox.showinfo(
+                    "Decryption Complete",
+                    "Message decrypted successfully (RSA-OAEP)!"
+                )
+
+        # 3) OAEP / RSA structural errors (wrong key, corrupted ciphertext, wrong length, 0x00 / 0x01 errors...)
+        except ValueError as e:
+            # Treat OAEP structural failures as 'garbled'
+            garbled_msg = (
+                "[Garbled - OAEP Decoding Failed]\n"
+                "This usually means the ciphertext is invalid or the wrong key was used.\n\n"
+                f"Details: {str(e)}"
+            )
+            self.decrypted_display.delete(1.0, tk.END)
+            self.decrypted_display.insert(1.0, garbled_msg)
+
+            messagebox.showwarning(
+                "Decryption Garbled",
+                "OAEP checks failed. The ciphertext is not valid for this key "
+                "or it was not produced by this RSA-OAEP configuration."
+            )
+
+        # 4) Any other unexpected error
         except Exception as e:
             messagebox.showerror("Decryption Error", f"Failed to decrypt:\n{str(e)}")
+
+
     
     def clear_all(self):
         self.plaintext_entry.delete(1.0, tk.END)

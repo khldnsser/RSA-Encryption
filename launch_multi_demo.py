@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """
 Launch multiple RSA application windows for demonstration purposes
 Each window can log in as a different user

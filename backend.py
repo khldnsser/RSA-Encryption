@@ -10,6 +10,7 @@ from database_setup import RSADatabase
 from RSA import rsa_generate_keys
 import os
 from functools import wraps
+from config_secrets import DB_HOST, DB_PORT, DB_USER, DB_PASS, DB_NAME
 
 app = Flask(__name__)
 app.secret_key = 'dev-secret-key-change-in-production'  # Fixed secret key for development
@@ -21,11 +22,11 @@ CORS(app, resources={r"/api/*": {"origins": "*"}})
 
 # Database configuration
 DB_CONFIG = {
-    "host": "localhost",
-    "port": 5432,
-    "user": "khldnsser",
-    "password": "",
-    "database": "RSA"
+    "host": DB_HOST,
+    "port": DB_PORT,
+    "user": DB_USER,
+    "password": DB_PASS,
+    "database": DB_NAME
 }
 
 # Add request logging for debugging

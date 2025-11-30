@@ -9,23 +9,17 @@ import psycopg2
 from psycopg2 import sql, errors
 import json
 from typing import Optional, Dict, List, Tuple
+from config_secrets import DB_HOST, DB_PORT, DB_USER, DB_PASS, DB_NAME
 
 class RSADatabase:
     """Manages PostgreSQL database for RSA application users and keys"""
     
-    def __init__(self, host: str = "localhost", port: int = 5432, 
-                 user: str = "khldnsser", password: str = "", 
-                 database: str = "RSA"):
-        """
-        Initialize database connection parameters
-        
-        Args:
-            host: PostgreSQL server host
-            port: PostgreSQL server port
-            user: Database user
-            password: Database password
-            database: Database name
-        """
+    def __init__(self,
+             host: str = DB_HOST,
+             port: int = DB_PORT,
+             user: str = DB_USER,
+             password: str = DB_PASS,
+             database: str = DB_NAME):
         self.host = host
         self.port = port
         self.user = user
@@ -62,39 +56,39 @@ class RSADatabase:
         Create the RSA database if it doesn't exist
         This requires connecting to the default 'postgres' database first
         """
-        try:
-            # Connect to default postgres database
-            conn = psycopg2.connect(
-                host=self.host,
-                port=self.port,
-                user=self.user,
-                password=self.password,
-                database="postgres"
-            )
-            conn.autocommit = True
-            cursor = conn.cursor()
+        # try:
+        #     # Connect to default postgres database
+        #     conn = psycopg2.connect(
+        #         host=self.host,
+        #         port=self.port,
+        #         user=self.user,
+        #         password=self.password,
+        #         database="postgres"
+        #     )
+        #     conn.autocommit = True
+        #     cursor = conn.cursor()
             
-            # Check if database exists
-            cursor.execute(
-                "SELECT 1 FROM pg_database WHERE datname = %s",
-                (self.database,)
-            )
-            exists = cursor.fetchone()
+        #     # Check if database exists
+        #     cursor.execute(
+        #         "SELECT 1 FROM pg_database WHERE datname = %s",
+        #         (self.database,)
+        #     )
+        #     exists = cursor.fetchone()
             
-            if not exists:
-                cursor.execute(sql.SQL("CREATE DATABASE {}").format(
-                    sql.Identifier(self.database)
-                ))
-                print(f"✓ Database '{self.database}' created successfully")
-            else:
-                print(f"✓ Database '{self.database}' already exists")
+        #     if not exists:
+        #         cursor.execute(sql.SQL("CREATE DATABASE {}").format(
+        #             sql.Identifier(self.database)
+        #         ))
+        #         print(f"✓ Database '{self.database}' created successfully")
+        #     else:
+        #         print(f"✓ Database '{self.database}' already exists")
             
-            cursor.close()
-            conn.close()
+        #     cursor.close()
+        #     conn.close()
             
-        except Exception as e:
-            print(f"✗ Error creating database: {e}")
-            raise
+        # except Exception as e:
+        #     print(f"✗ Error creating database: {e}")
+        #     raise
     
     def init_database(self):
         """
@@ -383,13 +377,7 @@ def main():
     # Initialize database
     # Default connection: host=localhost, user=khldnsser (system user), no password
     # Modify these parameters as needed for your PostgreSQL setup
-    db = RSADatabase(
-        host="localhost",
-        port=5432,
-        user="khldnsser",
-        password="",
-        database="RSA"
-    )
+    db = RSADatabase()
     
     try:
         db.init_database()
@@ -417,7 +405,7 @@ def main():
         print("-" * 60)
         from RSA import rsa_generate_keys
         
-        keys = rsa_generate_keys(bits=512)
+        keys = rsa_generate_keys(bits=1024)
         public_key = keys["public"]   # (e, n)
         private_key = keys["private"]  # (d, n)
         
